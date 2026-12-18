@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0A1626">
+<meta name="description" content="KDS Vision Lab: demostración de visión artificial en el navegador. Detecta rostros, manos, gestos y postura con la cámara, sin enviar imágenes.">
+<title>KDS Vision Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://storage.googleapis.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --navy:#0A1626;--s1:#101E32;--s2:#16283F;--line:#253C5C;
+  --ink:#F2F6FA;--mute:#AEBDD0;--dim:#8296AF;
+  --blue:#00AEEF;--orange:#FF7A1A;--green:#4ADE80;--red:#FF8A80;
+  --face:#00AEEF;--hand:#FF7A1A;--body:#4ADE80;
+  --head:"Space Grotesk",Inter,system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+  --r:16px;--safe-b:env(safe-area-inset-bottom,0px)
+}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--navy);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
+button,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button:disabled{opacity:.45;cursor:not-allowed}
+.wrap{max-width:1480px;margin:0 auto;padding:0 16px calc(96px + var(--safe-b))}
+@media(min-width:1000px){.wrap{padding:0 28px 40px}}
+
+/* Encabezado */
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 0}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{width:44px;height:44px;border-radius:12px;background:var(--blue);display:grid;place-items:center;flex:none}
+.logo svg{width:26px;height:26px}
+.name{font:700 22px/1.05 var(--head);letter-spacing:-.02em}
+.name b{color:var(--blue)}
+.tagline{font-size:13px;color:var(--mute)}
+.hright{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.status{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--line);border-radius:99px;font-size:14px;font-weight:600;background:var(--s1)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--dim);flex:none}
+.dot.live{background:var(--green);box-shadow:0 0 0 4px #4ade8033}
+.dot.load{background:var(--orange)}
+.dot.err{background:var(--red)}
+.icon-btn{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--s1);font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:8px}
+.icon-btn:hover{border-color:var(--blue)}
+.icon-btn svg{width:18px;height:18px}
+
+/* Rejilla principal */
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+@media(min-width:1000px){.grid{grid-template-columns:minmax(0,1fr) 380px;align-items:start}}
+.card{background:var(--s1);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+h2{font:700 17px/1.2 var(--head);margin:0 0 12px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+h2 small{font:500 13px Inter,sans-serif;color:var(--mute)}
+
+/* Escenario de video */
+.stage-card{padding:12px}
+.stage{position:relative;width:100%;aspect-ratio:16/9;max-height:68vh;margin:0 auto;border-radius:12px;overflow:hidden;background:#06101C}
+@media(max-width:999px){.stage{max-height:62vh}}
+.stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.stage video.mirror{transform:scaleX(-1)}
+.stage.aiview video{opacity:0}
+.stage canvas{z-index:2}
+.ph{position:absolute;inset:0;z-index:3;display:grid;place-content:center;text-align:center;padding:24px;background:radial-gradient(ellipse at 50% 40%,#13304d,#06101C 75%)}
+.ph svg{width:64px;height:64px;margin:0 auto 14px;display:block}
+.ph strong{font:700 clamp(20px,3vw,28px)/1.15 var(--head)}
+.ph p{color:var(--mute);margin:8px auto 0;max-width:380px;font-size:15px}
+.stage.live .ph{display:none}
+.hud{position:absolute;z-index:4;left:10px;right:10px;top:10px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+.hud span{font:500 12px var(--mono);color:var(--ink);background:#0A1626d9;border:1px solid #ffffff22;border-radius:8px;padding:5px 9px}
+.loader{position:absolute;z-index:5;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:6px;flex-wrap:wrap;justify-content:center;width:calc(100% - 24px)}
+.loader span{font-size:13px;background:#0A1626e6;border:1px solid var(--line);border-radius:99px;padding:5px 11px;color:var(--mute)}
+.loader span.ok{color:var(--green);border-color:#4ade8066}
+.loader span.run{color:var(--orange);border-color:#ff7a1a66}
+
+/* Controles */
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.btn{min-height:48px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--s2);font-weight:700;font-size:15px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn:not(:disabled):hover{border-color:var(--blue)}
+.btn.primary{background:var(--blue);border-color:var(--blue);color:var(--navy)}
+.btn.primary:not(:disabled):hover{background:#33c1f5}
+.btn svg{width:18px;height:18px;flex:none}
+@media(max-width:999px){
+  .bar.main{position:fixed;left:0;right:0;bottom:0;z-index:30;margin:0;padding:10px 12px calc(10px + var(--safe-b));background:#0A1626f2;border-top:1px solid var(--line);backdrop-filter:blur(10px)}
+  .bar.main .btn{flex:1 1 0;padding:0 6px;gap:6px;font-size:14px}
+  .bar.main .btn svg{width:16px;height:16px}
+}
+.settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.field{display:grid;gap:5px;font-size:13px;color:var(--mute);font-weight:600}
+select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--s2);padding:0 10px;font-size:16px}
+.checks{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.checks label{display:flex;align-items:center;gap:8px;min-height:40px;font-size:15px;cursor:pointer}
+.checks input{width:20px;height:20px;accent-color:var(--blue)}
+.notice{margin-top:12px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--s2);font-size:15px}
+.notice.bad{border-color:#ff8a8066;background:#2a1720;color:#ffd5d0}
+.notice ol{margin:6px 0 0;padding-left:20px}
+
+/* Panel lateral */
+.side{display:grid;gap:16px;align-content:start}
+@media(min-width:640px) and (max-width:999px){.side{grid-template-columns:1fr 1fr}}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.metric{background:var(--s2);border-radius:12px;padding:10px 6px;text-align:center;border-top:3px solid var(--c,var(--blue))}
+.metric b{display:block;font:700 28px/1.1 var(--head);font-variant-numeric:tabular-nums}
+.metric span{font-size:13px;color:var(--mute)}
+.gest{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center}
+.hand{display:flex;align-items:flex-end;gap:5px;height:76px;padding:6px 8px;background:var(--s2);border-radius:12px}
+.hand i{width:12px;border-radius:6px 6px 3px 3px;background:#2b4466;transition:background .2s,height .2s}
+.hand i.on{background:var(--hand)}
+.gname{font:700 22px/1.15 var(--head)}
+.gsrc{font-size:14px;color:var(--mute);margin-top:3px}
+.meter{display:grid;grid-template-columns:110px 1fr 58px;gap:8px;align-items:center;font-size:14px;margin-top:9px}
+.meter span{color:var(--mute)}
+.meter output{text-align:right;font:500 13px var(--mono)}
+.track{height:8px;background:var(--s2);border-radius:9px;overflow:hidden}
+.track i{display:block;height:100%;width:0;background:var(--c,var(--blue));border-radius:9px;transition:width .2s}
+.list{display:grid;gap:7px;max-height:250px;overflow:auto}
+.item{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--s2);border-radius:10px;padding:9px 11px;font-size:14px;border-left:3px solid var(--c,var(--blue))}
+.item em{display:block;font-style:normal;font-size:13px;color:var(--mute)}
+.pill{font:500 12px var(--mono);white-space:nowrap;color:var(--ink);background:var(--navy);border-radius:7px;padding:4px 7px}
+.empty{color:var(--mute);font-size:14px}
+.note{color:var(--mute);font-size:13px;margin:10px 0 0}
+details.diag{margin-top:16px}
+details.diag summary{cursor:pointer;font-weight:700;color:var(--blue);padding:8px 0;min-height:44px;display:flex;align-items:center}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;background:#06101C;border:1px solid var(--line);color:#bfe9ff;padding:12px;border-radius:10px;font:12px/1.5 var(--mono)}
+footer{margin-top:20px;padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--mute)}
+kbd{font:500 12px var(--mono);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px}
+.hidden{display:none!important}
+
+/* Modo presentación */
+.exit{display:none}
+body.present{overflow:hidden}
+body.present .stage-card{position:fixed;inset:0;z-index:60;border-radius:0;border:0;padding:0;background:#06101C}
+body.present .stage{max-height:none;height:100dvh;width:100vw;aspect-ratio:auto!important;border-radius:0}
+body.present .stage-card > :not(.stage){display:none}
+body.present .hud{right:120px}
+body.present .exit{display:inline-flex;position:absolute;z-index:6;top:calc(12px + env(safe-area-inset-top,0px));right:12px}
+body.present .bar.main{display:none}
+.pchip{display:none}
+body.present .pchip{display:flex;position:absolute;z-index:6;left:50%;bottom:calc(18px + var(--safe-b));transform:translateX(-50%);align-items:center;gap:12px;background:#0A1626e6;border:1px solid var(--line);border-radius:16px;padding:10px 18px;font:700 clamp(18px,2.6vw,30px) var(--head);white-space:nowrap}
+body.present .pchip small{font:500 clamp(13px,1.4vw,16px) Inter,sans-serif;color:var(--mute)}
+
+/* Ventana del QR */
+.modal{position:fixed;inset:0;z-index:80;background:#000a;display:grid;place-items:center;padding:20px}
+.modal .box{background:var(--s1);border:1px solid var(--line);border-radius:18px;padding:20px;max-width:360px;width:100%;text-align:center}
+.modal .qr{background:#fff;border-radius:12px;padding:12px;margin:12px auto;width:min(260px,100%)}
+.modal .qr svg,.modal .qr img{width:100%;height:auto;display:block}
+.modal code{font:12px var(--mono);overflow-wrap:anywhere;color:var(--mute)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="brand">
+    <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#0A1626" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></div>
+    <div><div class="name">KDS <b>Vision</b> Lab</div><div class="tagline">Visión artificial en vivo · rostros, manos, gestos y postura</div></div>
+  </div>
+  <div class="hright">
+    <div class="status" role="status"><i class="dot" id="dot"></i><span id="statusText">En espera</span></div>
+    <button class="icon-btn" id="qrBtn" type="button" title="Mostrar código QR del enlace"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/></svg>QR</button>
+  </div>
+</header>
+
+<main class="grid">
+  <section>
+    <div class="card stage-card">
+      <div class="stage" id="stage">
+        <video id="video" playsinline muted autoplay></video>
+        <canvas id="overlay" aria-label="Detecciones dibujadas sobre el video"></canvas>
+        <div class="ph">
+          <div>
+            <svg viewBox="0 0 64 64" fill="none" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><rect x="6" y="14" width="40" height="34" rx="8" stroke="#00AEEF"/><path d="M46 26l12-7v26l-12-7" stroke="#00AEEF"/><circle cx="26" cy="31" r="7" stroke="#FF7A1A"/><path d="M16 22h2M34 40h2" stroke="#4ADE80"/></svg>
+            <strong>Mira cómo ve la inteligencia artificial</strong>
+            <p>Pulsa «Iniciar cámara». Funciona en celular y computadora; la primera vez descarga los modelos y luego quedan guardados en tu equipo.</p>
+          </div>
+        </div>
+        <div class="hud"><span id="hudState">SIN SEÑAL</span><span id="hudFps">— análisis/s</span></div>
+        <div class="loader hidden" id="loader"></div>
+        <button class="btn exit" id="exitPresent" type="button">✕ Salir</button>
+        <div class="pchip" id="pchip"><span id="pName">—</span><small id="pSub"></small></div>
+      </div>
+
+      <div class="bar main">
+        <button class="btn primary" id="startBtn" type="button"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg><span>Iniciar cámara</span></button>
+        <button class="btn" id="stopBtn" type="button" disabled><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>Detener</button>
+        <button class="btn" id="flipBtn" type="button" title="Cambiar entre cámara frontal y trasera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9a8 8 0 0 1 14-3l2 2M20 15a8 8 0 0 1-14 3l-2-2M20 4v4h-4M4 20v-4h4"/></svg>Girar</button>
+        <button class="btn" id="presentBtn" type="button" title="Modo presentación (P)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>Presentar</button>
+      </div>
+      <div class="notice" id="notice">Lista para iniciar. Al pulsar «Iniciar cámara» el navegador pedirá permiso. Las imágenes no se guardan ni salen de tu equipo.</div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h2>Ajustes <small>se aplican al instante</small></h2>
+      <div class="settings">
+        <label class="field">Rostro
+          <select id="faceMode"><option value="fast" selected>Rápido</option><option value="mesh">Malla + expresiones</option><option value="off">Apagado</option></select></label>
+        <label class="field">Manos
+          <select id="handMode"><option value="2" selected>2 manos</option><option value="1">1 mano</option><option value="0">Apagado</option></select></label>
+        <label class="field">Cuerpo
+          <select id="poseMode"><option value="off" selected>Apagado</option><option value="on">Postura 33 pts</option></select></label>
+        <label class="field">Calidad
+          <select id="quality"><option value="eco">Ahorro</option><option value="bal" selected>Equilibrada</option><option value="high">Alta</option></select></label>
+        <label class="field">Motor de cálculo
+          <select id="engine"><option value="auto" selected>Automático</option><option value="GPU">GPU</option><option value="CPU">CPU</option></select></label>
+      </div>
+      <div class="checks">
+        <label><input type="checkbox" id="tBoxes" checked> Recuadros</label>
+        <label><input type="checkbox" id="tPoints" checked> Puntos y conexiones</label>
+        <label><input type="checkbox" id="tLabels" checked> Etiquetas</label>
+        <label><input type="checkbox" id="tAi"> Vista IA (sin video)</label>
+        <label><input type="checkbox" id="tSmooth" checked> Suavizado</label>
+      </div>
+      <p class="note">En computadora: <kbd>Espacio</kbd> iniciar/detener · <kbd>V</kbd> vista IA · <kbd>P</kbd> presentar · <kbd>Esc</kbd> salir.</p>
+    </div>
+  </section>
+
+  <aside class="side">
+    <section class="card">
+      <h2>Detecciones</h2>
+      <div class="metrics">
+        <div class="metric" style="--c:var(--face)"><b id="mFaces">0</b><span>Rostros</span></div>
+        <div class="metric" style="--c:var(--hand)"><b id="mHands">0</b><span>Manos</span></div>
+        <div class="metric" style="--c:var(--hand)"><b id="mFingers">0</b><span>Dedos</span></div>
+        <div class="metric" style="--c:var(--body)"><b id="mPose">0</b><span>Cuerpos</span></div>
+      </div>
+      <div class="list" id="list" style="margin-top:12px"><div class="empty">Sin detecciones todavía.</div></div>
+    </section>
+
+    <section class="card">
+      <h2>Gesto</h2>
+      <div class="gest">
+        <div class="hand" id="handFig" aria-hidden="true"><i style="height:44%"></i><i style="height:82%"></i><i style="height:100%"></i><i style="height:88%"></i><i style="height:64%"></i></div>
+        <div><div class="gname" id="gName">Esperando señal</div><div class="gsrc" id="gSrc">Muestra una mano a la cámara.</div></div>
+      </div>
+      <div class="meter" style="--c:var(--hand)"><span>Confianza</span><div class="track"><i id="gBar"></i></div><output id="gConf">—</output></div>
+    </section>
+
+    <section class="card hidden" id="exprCard">
+      <h2>Expresión <small>rostro 1</small></h2>
+      <div id="expr"></div>
+      <p class="note">Estimaciones del modelo, no emociones: miden movimientos de la cara.</p>
+    </section>
+
+    <section class="card">
+      <h2>Rendimiento</h2>
+      <div class="meter"><span>Análisis/s</span><div class="track"><i id="pfBar"></i></div><output id="pfVal">—</output></div>
+      <div id="costs"></div>
+      <p class="note" id="perfNote">Motor: — · Frecuencia objetivo: —</p>
+    </section>
+  </aside>
+</main>
+
+<details class="diag" id="diag">
+  <summary>Diagnóstico técnico</summary>
+  <pre id="log">Sin eventos.</pre>
+  <button class="btn" id="copyLog" type="button">Copiar diagnóstico</button>
+</details>
+
+<footer>
+  <span>KDS Vision Lab 4.0 · MediaPipe Tasks Vision · procesamiento en el navegador</span>
+  <span>Detecta rostros, pero no reconoce quién eres · Las imágenes no se guardan ni salen de tu equipo</span>
+</footer>
+</div>
+
+<div class="modal hidden" id="qrModal" role="dialog" aria-modal="true" aria-labelledby="qrTitle">
+  <div class="box">
+    <h2 id="qrTitle" style="justify-content:center">Ábrelo en tu celular</h2>
+    <div class="qr" id="qrBox"></div>
+    <code id="qrUrl"></code>
+    <div class="bar" style="justify-content:center"><button class="btn" id="qrCopy" type="button">Copiar enlace</button><button class="btn primary" id="qrClose" type="button">Cerrar</button></div>
+  </div>
+</div>
+
+<script type="module">
+/* ================= Configuración ================= */
+const $ = id => document.getElementById(id);
+const VERSION = '0.10.32';
+const CDNS = [
+  `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}`,
+  `https://unpkg.com/@mediapipe/tasks-vision@${VERSION}`,
+  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21'
+];
+const MS = 'https://storage.googleapis.com/mediapipe-models/';
+const MODELS = {
+  faceFast: { url: MS + 'face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite', label: 'Rostro rápido' },
+  faceMesh: { url: MS + 'face_landmarker/face_landmarker/float16/1/face_landmarker.task', label: 'Malla facial' },
+  gesture:  { url: MS + 'gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task', label: 'Manos y gestos' },
+  pose:     { url: MS + 'pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task', label: 'Cuerpo' }
+};
+const CACHE = 'kds-vision-models-v1';
+const IS_MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && matchMedia('(pointer:coarse)').matches);
+const IS_IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const PRESETS = {
+  eco:  { w: 640,  h: 480, fps: 8 },
+  bal:  IS_MOBILE ? { w: 640, h: 480, fps: 15 } : { w: 1280, h: 720, fps: 24 },
+  high: IS_MOBILE ? { w: 1280, h: 720, fps: 24 } : { w: 1280, h: 720, fps: 30 }
+};
+const COLORS = { face: '#00AEEF', hand: '#FF7A1A', body: '#4ADE80' };
+const LW = 0.85;   // grosor de líneas: 15 % más finas que en la versión 4.0
+const GESTURES = { Open_Palm:'Mano abierta', Closed_Fist:'Puño cerrado', Pointing_Up:'Índice arriba', Victory:'Victoria', Thumb_Up:'Pulgar arriba', Thumb_Down:'Pulgar abajo', ILoveYou:'Te quiero' };
+const HAND_LINKS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+const POSE_LINKS = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,31],[28,32]];
+const FACE_KEYS = ['FACE_LANDMARKS_FACE_OVAL','FACE_LANDMARKS_LEFT_EYE','FACE_LANDMARKS_RIGHT_EYE','FACE_LANDMARKS_LEFT_EYEBROW','FACE_LANDMARKS_RIGHT_EYEBROW','FACE_LANDMARKS_LIPS'];
+const EXPR = [['Sonrisa', m => ((m.mouthSmileLeft||0)+(m.mouthSmileRight||0))/2], ['Boca abierta', m => m.jawOpen||0], ['Ojos cerrados', m => ((m.eyeBlinkLeft||0)+(m.eyeBlinkRight||0))/2], ['Cejas arriba', m => m.browInnerUp||0]];
+
+/* ================= Estado ================= */
+const video = $('video'), canvas = $('overlay'), ctx = canvas.getContext('2d');
+let lib = null, fileset = null, engineUsed = '—';
+const models = { faceFast: null, faceMesh: null, gesture: null, pose: null };
+const loading = {};
+let stream = null, running = false, busy = false, facing = 'user', mirror = true, present = false;
+let frameReq = 0, lastVT = -1, lastInf = 0, lastTs = 0, rr = 0, errCount = 0;
+let targetFps = 15, ratePS = 0, lastPanel = 0, lastAdapt = 0, startedAt = 0, triedCPU = false;
+const cost = { face: 0, hands: 0, pose: 0 };
+const out = { face: null, hands: null, pose: null };   // { data, at }
+const logLines = [];
+
+/* ================= Utilidades ================= */
+function log(msg){ logLines.push(`${new Date().toLocaleTimeString('es-PE')} · ${msg}`); if (logLines.length > 150) logLines.shift(); $('log').textContent = logLines.join('\n'); }
+function status(text, kind=''){ $('statusText').textContent = text; $('dot').className = 'dot ' + kind; }
+function notice(html, bad=false){ $('notice').innerHTML = html; $('notice').classList.toggle('bad', bad); }
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function errText(e){ return (e?.name ? e.name + ': ' : '') + (e?.message || String(e)); }
+function setButtons(){
+  $('startBtn').disabled = running || busy;
+  $('stopBtn').disabled = !running && !busy;
+  $('startBtn').querySelector('span').textContent = busy ? 'Preparando…' : (IS_MOBILE ? 'Iniciar' : 'Iniciar cámara');
+}
+const want = () => ({
+  face: $('faceMode').value === 'off' ? null : ($('faceMode').value === 'mesh' ? 'faceMesh' : 'faceFast'),
+  hands: $('handMode').value !== '0' ? 'gesture' : null,
+  pose: $('poseMode').value === 'on' ? 'pose' : null
+});
+
+/* ================= Filtro 1€ (Casiez et al., 2012) ================= */
+class OneEuro{
+  constructor(minCut=1.2, beta=8, dCut=1){ this.mc=minCut; this.b=beta; this.dc=dCut; this.x=null; this.dx=0; this.t=0; }
+  a(cut, dt){ const tau = 1/(2*Math.PI*cut); return 1/(1+tau/dt); }
+  f(v, t){
+    if (this.x === null){ this.x = v; this.t = t; return v; }
+    const dt = Math.max(1e-3, (t - this.t)/1000); this.t = t;
+    this.dx += this.a(this.dc, dt) * ((v - this.x)/dt - this.dx);
+    this.x += this.a(this.mc + this.b*Math.abs(this.dx), dt) * (v - this.x);
+    return this.x;
+  }
+}
+const filters = new Map();
+function smooth(key, pts, t){
+  if (!$('tSmooth').checked) return pts;
+  let f = filters.get(key);
+  if (!f || f.length !== pts.length){ f = pts.map(() => [new OneEuro(), new OneEuro()]); filters.set(key, f); }
+  f.seen = t;
+  return pts.map((p, i) => ({ ...p, x: f[i][0].f(p.x, t), y: f[i][1].f(p.y, t) }));
+}
+function pruneFilters(t){ for (const [k, f] of filters) if (t - f.seen > 600) filters.delete(k); }
+
+/* Votación de gestos: se confirma un gesto solo si domina los últimos cuadros */
+const votes = new Map();
+function vote(key, label){
+  const v = votes.get(key) || { h: [], stable: label }; v.h.push(label); if (v.h.length > 7) v.h.shift();
+  const c = {}; v.h.forEach(x => c[x] = (c[x]||0) + 1);
+  const [best, n] = Object.entries(c).sort((a,b) => b[1]-a[1])[0];
+  if (n >= 4) v.stable = best;
+  votes.set(key, v); return v.stable;
+}
+
+/* ================= Entorno seguro ================= */
+function envProblem(){
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia){
+    const p = location.protocol;
+    const where = (p === 'file:' || p === 'content:') ? 'un archivo abierto desde el equipo' : `«${esc(location.origin)}»`;
+    return `<b>Este navegador no permite usar la cámara aquí.</b> La página se abrió como ${where}, sin conexión segura (HTTPS).
+      <ol><li>Abre la versión publicada, con un enlace que empiece por <b>https://</b> (por ejemplo GitHub Pages).</li>
+      <li>Usa Chrome (Android) o Safari (iPhone).</li>
+      <li>No la abras desde WhatsApp, Drive o la app Archivos: esas vistas previas bloquean la cámara.</li></ol>`;
+  }
+  return '';
+}
+
+/* ================= Cámara ================= */
+async function openCamera(){
+  const p = PRESETS[$('quality').value];
+  try {
+    return await navigator.mediaDevices.getUserMedia({ audio:false, video:{ facingMode:{ ideal: facing }, width:{ ideal:p.w }, height:{ ideal:p.h }, frameRate:{ ideal:30, max:30 } } });
+  } catch (e){
+    if (e?.name === 'OverconstrainedError'){ log('Restricciones no aceptadas; se usan valores simples'); return navigator.mediaDevices.getUserMedia({ audio:false, video:{ facingMode: facing } }); }
+    throw e;
+  }
+}
+function cameraMsg(e){
+  switch (e?.name){
+    case 'NotAllowedError': case 'PermissionDeniedError':
+      return IS_IOS ? 'Permiso de cámara denegado. En iPhone: Ajustes › Apps › Safari › Cámara › Permitir, y recarga la página.'
+                    : 'Permiso de cámara denegado. Toca el icono junto a la dirección › Permisos › Cámara › Permitir, y recarga la página.';
+    case 'NotFoundError': return 'No se encontró ninguna cámara.';
+    case 'NotReadableError': case 'TrackStartError': return 'La cámara está ocupada por otra aplicación (videollamada o cámara del sistema). Ciérrala e inténtalo otra vez.';
+    case 'SecurityError': return 'El navegador bloqueó la cámara. Abre la página directamente con su enlace HTTPS.';
+    default: return 'No se pudo abrir la cámara: ' + errText(e);
+  }
+}
+async function start(){
+  if (running || busy) return;
+  const prob = envProblem();
+  if (prob){ notice(prob, true); status('Cámara no disponible', 'err'); log('Contexto no seguro: ' + location.protocol); return; }
+  busy = true; setButtons(); status('Abriendo cámara', 'load'); notice('Solicitando permiso de cámara…');
+  try {
+    stream = await openCamera();   // primero la cámara: el permiso aparece al instante
+    stream.getVideoTracks()[0]?.addEventListener('ended', () => { if (running){ stop(); notice('La cámara se desconectó o la tomó otra aplicación.', true); } });
+    video.srcObject = stream; await video.play();
+    const s = stream.getVideoTracks()[0]?.getSettings?.() || {};
+    mirror = (s.facingMode || facing) !== 'environment';
+    video.classList.toggle('mirror', mirror);
+    running = true; $('stage').classList.add('live'); syncSize();
+    targetFps = PRESETS[$('quality').value].fps; startedAt = performance.now();
+    log(`Cámara ${video.videoWidth}×${video.videoHeight} · ${s.facingMode || facing}`);
+    status('Cámara activa', 'live'); $('hudState').textContent = 'CARGANDO IA…';
+    busy = false; setButtons(); schedule();
+    await ensureModels();
+  } catch (e){
+    log('Error de cámara: ' + errText(e));
+    notice(esc(cameraMsg(e)), true); stop(false); status('Error de cámara', 'err');
+  } finally { busy = false; setButtons(); }
+}
+function stop(resetNotice=true){
+  running = false; cancelFrame();
+  if (stream){ stream.getTracks().forEach(t => t.stop()); stream = null; }
+  video.pause(); video.srcObject = null;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  $('stage').classList.remove('live'); $('hudState').textContent = 'SIN SEÑAL'; $('hudFps').textContent = '— análisis/s';
+  out.face = out.hands = out.pose = null; filters.clear(); votes.clear(); ratePS = 0;
+  renderPanel(true); status('En espera'); setButtons();
+  if (present) togglePresent(false);
+  if (resetNotice) notice('Cámara detenida. No se guardó ninguna imagen.');
+}
+function syncSize(){
+  const w = video.videoWidth, h = video.videoHeight;
+  if (w && h && (canvas.width !== w || canvas.height !== h)){
+    canvas.width = w; canvas.height = h; $('stage').style.aspectRatio = `${w} / ${h}`;
+    log(`Tamaño de video ${w}×${h}`);
+  }
+}
+
+/* ================= Carga de la IA ================= */
+async function loadLibrary(){
+  if (lib) return;
+  const errs = [];
+  for (const base of CDNS){
+    try {
+      log('Biblioteca: ' + base.replace('https://',''));
+      const m = await import(base + '/vision_bundle.mjs');
+      fileset = await m.FilesetResolver.forVisionTasks(base + '/wasm');
+      lib = m; log('Biblioteca y WebAssembly listos'); return;
+    } catch (e){ errs.push(errText(e)); log('Fallo: ' + errText(e)); }
+  }
+  throw new Error('No se pudo descargar MediaPipe. ' + errs.join(' | '));
+}
+async function modelBytes(key){
+  const url = MODELS[key].url;
+  // Se guarda en la caché del navegador: la segunda visita no vuelve a descargar.
+  try {
+    const cache = await caches.open(CACHE);
+    let r = await cache.match(url);
+    if (r){ log(`${MODELS[key].label}: desde caché local`); return new Uint8Array(await r.arrayBuffer()); }
+    r = await fetch(url, { mode:'cors' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    await cache.put(url, r.clone());
+    const b = new Uint8Array(await r.arrayBuffer());
+    log(`${MODELS[key].label}: descargado (${(b.length/1048576).toFixed(1)} MB) y guardado`);
+    return b;
+  } catch (e){
+    log(`${MODELS[key].label}: caché no disponible (${errText(e)}); descarga directa`);
+    const r = await fetch(url, { mode:'cors' }); if (!r.ok) throw new Error(`HTTP ${r.status} al descargar ${MODELS[key].label}`);
+    return new Uint8Array(await r.arrayBuffer());
+  }
+}
+function optionsFor(key){
+  if (key === 'faceFast') return { minDetectionConfidence: .5 };
+  if (key === 'faceMesh') return { numFaces: IS_MOBILE ? 1 : 2, outputFaceBlendshapes: true, minFaceDetectionConfidence:.5, minFacePresenceConfidence:.5, minTrackingConfidence:.5 };
+  if (key === 'gesture') return { numHands: Number($('handMode').value) || 2, minHandDetectionConfidence:.5, minHandPresenceConfidence:.5, minTrackingConfidence:.5 };
+  return { numPoses: 1, minPoseDetectionConfidence:.5, minTrackingConfidence:.5 };
+}
+function setChip(key, state){
+  const el = $('loader'); let c = el.querySelector(`[data-k="${key}"]`);
+  if (!c){ c = document.createElement('span'); c.dataset.k = key; el.appendChild(c); }
+  c.className = state; c.textContent = `${MODELS[key].label}${state === 'ok' ? ' ✓' : state === 'run' ? ' …' : ' ✕'}`;
+}
+async function createModel(key){
+  if (models[key]) return models[key];
+  if (loading[key]) return loading[key];
+  loading[key] = (async () => {
+    setChip(key, 'run');
+    const bytes = await modelBytes(key);
+    const Cls = { faceFast: lib.FaceDetector, faceMesh: lib.FaceLandmarker, gesture: lib.GestureRecognizer, pose: lib.PoseLandmarker }[key];
+    const pref = $('engine').value;
+    const order = pref === 'CPU' ? ['CPU'] : pref === 'GPU' ? ['GPU','CPU'] : (engineUsed === 'CPU' ? ['CPU'] : ['GPU','CPU']);
+    let last;
+    for (const delegate of order){
+      try {
+        const m = await Cls.createFromOptions(fileset, { baseOptions:{ modelAssetBuffer: bytes, delegate }, runningMode:'VIDEO', ...optionsFor(key) });
+        engineUsed = delegate; log(`${MODELS[key].label}: listo con ${delegate}`); setChip(key, 'ok');
+        return models[key] = m;
+      } catch (e){ last = e; log(`${MODELS[key].label}: falló con ${delegate} (${errText(e)})`); }
+    }
+    setChip(key, 'bad'); throw last;
+  })();
+  try { return await loading[key]; } finally { delete loading[key]; }
+}
+async function ensureModels(){
+  const w = want(), keys = [w.face, w.hands, w.pose].filter(k => k && !models[k]);
+  if (!keys.length){ ready(); return; }
+  $('loader').classList.remove('hidden');
+  notice('Cargando modelos de IA en paralelo… La primera vez tarda más; después quedan guardados.');
+  try {
+    await loadLibrary();
+    const res = await Promise.allSettled(keys.map(createModel));   // en paralelo, no uno tras otro
+    const bad = res.filter(r => r.status === 'rejected');
+    if (bad.length) throw bad[0].reason;
+    ready();
+  } catch (e){
+    log('IA no disponible: ' + errText(e));
+    status('Cámara activa · IA sin cargar', 'err'); $('hudState').textContent = 'SOLO CÁMARA';
+    notice('La cámara funciona, pero no se pudo cargar la IA: ' + esc(errText(e)) + '. Revisa la conexión (algunas redes de empresas o universidades bloquean estos servidores) y pulsa Detener › Iniciar.', true);
+  }
+}
+function ready(){
+  setTimeout(() => $('loader').classList.add('hidden'), 1200);
+  if (!running) return;
+  status('Análisis activo', 'live'); $('hudState').textContent = 'IA EN VIVO';
+  notice(`IA activa. Prueba abrir la mano, cerrar el puño o levantar dedos.${IS_MOBILE ? ' Si el celular se calienta, elige calidad «Ahorro».' : ''}`);
+}
+
+/* ================= Bucle de análisis ================= */
+const hasRVFC = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
+function schedule(){ if (!running) return; frameReq = hasRVFC ? video.requestVideoFrameCallback(tick) : requestAnimationFrame(tick); }
+function cancelFrame(){ if (hasRVFC && video.cancelVideoFrameCallback) video.cancelVideoFrameCallback(frameReq); else cancelAnimationFrame(frameReq); }
+function tick(){
+  if (!running) return;
+  schedule();
+  if (video.readyState < 2) return;
+  syncSize();
+  const now = performance.now();
+  if (video.currentTime === lastVT || now - lastInf < 1000 / targetFps) return;
+  lastVT = video.currentTime;
+  const w = want();
+  const active = ['face','hands','pose'].filter(k => w[k] && models[w[k]]);
+  if (!active.length){ draw(now); return; }
+  // Las manos se analizan siempre; rostro y cuerpo se alternan si el equipo va justo.
+  const budget = 1000 / targetFps;
+  const total = active.reduce((s, k) => s + (cost[k] || 0), 0);
+  const alternate = active.length > 1 && (IS_MOBILE || total > budget * .7);
+  let run = active;
+  if (alternate){
+    const others = active.filter(k => k !== 'hands');
+    run = active.includes('hands') ? ['hands'] : [];
+    if (others.length) run.push(others[rr++ % others.length]);
+  }
+  for (const k of run){
+    const ts = Math.max(now, lastTs + 1); lastTs = ts;   // marcas de tiempo siempre crecientes
+    const t0 = performance.now();
+    try {
+      const m = models[w[k]];
+      const data = k === 'hands' ? m.recognizeForVideo(video, ts) : m.detectForVideo(video, ts);
+      out[k] = { data, at: now, key: w[k] };
+      errCount = 0;
+    } catch (e){
+      log('Error de análisis: ' + errText(e));
+      if (++errCount > 6){ notice('El análisis falla repetidamente. Elige el motor «CPU» en Ajustes.', true); errCount = 0; }
+    }
+    const c = performance.now() - t0; cost[k] = cost[k] ? cost[k]*.8 + c*.2 : c;
+  }
+  const dt = lastInf ? now - lastInf : 0; lastInf = now;
+  if (dt) ratePS = ratePS ? ratePS*.85 + (1000/dt)*.15 : 1000/dt;
+  adapt(now);
+  draw(now);
+  renderPanel(false);
+}
+/* Frecuencia adaptativa: baja si el equipo no alcanza, sube cuando sobra margen */
+function adapt(now){
+  if (now - lastAdapt < 1500) return; lastAdapt = now;
+  const w = want(), max = PRESETS[$('quality').value].fps;
+  const total = ['face','hands','pose'].filter(k => w[k]).reduce((s, k) => s + (cost[k] || 0), 0);
+  const budget = 1000 / targetFps;
+  // Modo automático: si la GPU de este equipo resulta lenta (o emulada), se prueba una vez con CPU.
+  if ($('engine').value === 'auto' && engineUsed === 'GPU' && !triedCPU && total > 120 && now - startedAt > 4000){
+    triedCPU = true; log(`GPU lenta (${Math.round(total)} ms por ciclo): cambio automático a CPU`);
+    for (const k in models){ try { models[k]?.close(); } catch {} models[k] = null; }
+    engineUsed = 'CPU'; out.face = out.hands = out.pose = null; ensureModels(); return;
+  }
+  if (total > budget * .85 && targetFps > 6){ targetFps = Math.max(6, targetFps - 2); log(`Frecuencia reducida a ${targetFps}/s`); }
+  else if (total < budget * .4 && targetFps < max){ targetFps = Math.min(max, targetFps + 2); }
+}
+
+/* ================= Dibujo ================= */
+const Wd = () => canvas.width, Hd = () => canvas.height;
+const X = p => (mirror ? 1 - p.x : p.x) * Wd();
+const Y = p => p.y * Hd();
+function fresh(k, now){ const o = out[k]; return o && now - o.at < 700 && o.key === want()[k] ? o.data : null; }
+function scale(){ return Math.max(1, Wd() / 700) * (present ? 1.35 : 1); }
+function boxOf(pts){
+  let a=1,b=1,c=0,d=0; for (const p of pts){ a=Math.min(a,p.x); c=Math.max(c,p.x); b=Math.min(b,p.y); d=Math.max(d,p.y); }
+  const pad = 10 * scale(); return { x: (mirror ? 1-c : a)*Wd() - pad, y: b*Hd() - pad, w: (c-a)*Wd() + 2*pad, h: (d-b)*Hd() + 2*pad };
+}
+function frame(b, color){
+  const s = scale(), L = Math.min(b.w, b.h) * .2;
+  ctx.strokeStyle = color; ctx.lineWidth = 3*s*LW; ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (const [x, y, dx, dy] of [[b.x,b.y,1,1],[b.x+b.w,b.y,-1,1],[b.x,b.y+b.h,1,-1],[b.x+b.w,b.y+b.h,-1,-1]]){ ctx.moveTo(x, y+dy*L); ctx.lineTo(x, y); ctx.lineTo(x+dx*L, y); }
+  ctx.stroke();
+  ctx.globalAlpha = .5; ctx.lineWidth = 1.2*s*LW; ctx.setLineDash([6*s, 6*s]); ctx.strokeRect(b.x, b.y, b.w, b.h); ctx.setLineDash([]); ctx.globalAlpha = 1;
+}
+function tag(x, y, text, sub, color){
+  const s = scale(), fs = Math.round(14*s);
+  ctx.font = `700 ${fs}px "Space Grotesk", Inter, system-ui, sans-serif`;
+  const tw = ctx.measureText(text).width;
+  ctx.font = `500 ${Math.round(fs*.8)}px "JetBrains Mono", monospace`;
+  const sw = sub ? ctx.measureText(sub).width + fs*.6 : 0;
+  const w = tw + sw + fs*1.1, h = fs*1.8;
+  const xx = Math.max(2, Math.min(x, Wd()-w-2)), yy = y - h - 6 < 2 ? y + 6 : y - h - 6;
+  ctx.fillStyle = color; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(xx, yy, w, h, h/3) : ctx.rect(xx, yy, w, h); ctx.fill();
+  ctx.fillStyle = '#0A1626'; ctx.textBaseline = 'middle';
+  ctx.font = `700 ${fs}px "Space Grotesk", Inter, system-ui, sans-serif`; ctx.fillText(text, xx + fs*.55, yy + h/2);
+  if (sub){ ctx.font = `500 ${Math.round(fs*.8)}px "JetBrains Mono", monospace`; ctx.fillText(sub, xx + fs*.55 + tw + fs*.6, yy + h/2); }
+}
+function lines(pts, edges, color, width){
+  ctx.strokeStyle = color; ctx.lineWidth = width*LW; ctx.lineCap = 'round'; ctx.beginPath();
+  for (const e of edges){ const A = pts[Array.isArray(e) ? e[0] : e.start], B = pts[Array.isArray(e) ? e[1] : e.end]; if (!A || !B) continue; ctx.moveTo(X(A), Y(A)); ctx.lineTo(X(B), Y(B)); }
+  ctx.stroke();
+}
+function gridBg(){
+  ctx.fillStyle = '#06101C'; ctx.fillRect(0, 0, Wd(), Hd());
+  ctx.strokeStyle = '#16283F'; ctx.lineWidth = 1; const g = Wd()/24; ctx.beginPath();
+  for (let x = 0; x < Wd(); x += g){ ctx.moveTo(x, 0); ctx.lineTo(x, Hd()); }
+  for (let y = 0; y < Hd(); y += g){ ctx.moveTo(0, y); ctx.lineTo(Wd(), y); }
+  ctx.stroke();
+}
+let scene = { faces: [], hands: [], poses: [] };
+function buildScene(now){
+  const faces = [], hands = [], poses = [];
+  const f = fresh('face', now);
+  if (f){
+    if (f.detections) f.detections.forEach((d, i) => {
+      const bb = d.boundingBox, box = [{ x: bb.originX/Wd(), y: bb.originY/Hd() }, { x: (bb.originX+bb.width)/Wd(), y: (bb.originY+bb.height)/Hd() }];
+      faces.push({ kind:'fast', pts: smooth('fbox'+i, box, now), score: d.categories?.[0]?.score ?? null, kp: d.keypoints || [] });
+    });
+    else (f.faceLandmarks || []).forEach((lm, i) => {
+      const m = {}; (f.faceBlendshapes?.[i]?.categories || []).forEach(c => m[c.categoryName] = c.score);
+      faces.push({ kind:'mesh', pts: smooth('fmesh'+i, lm, now), blend: m });
+    });
+  }
+  const h = fresh('hands', now);
+  if (h) (h.landmarks || []).forEach((lm, i) => {
+    const raw = h.handedness?.[i]?.[0]?.categoryName;
+    const side = raw === 'Left' ? 'derecha' : raw === 'Right' ? 'izquierda' : String(i+1);   // MediaPipe asume imagen espejada
+    const pts = smooth('hand'+side, lm, now);
+    const up = fingersUp(pts), n = up.filter(Boolean).length;
+    const top = h.gestures?.[i]?.[0];
+    const model = top && top.categoryName !== 'None' && GESTURES[top.categoryName];
+    const label = model ? GESTURES[top.categoryName] : n === 5 ? 'Mano abierta' : n === 0 ? 'Puño' : `${n} dedo${n>1?'s':''} arriba`;
+    hands.push({ side, pts, up, n, label: vote('g'+side, label), score: model ? top.score : null, model: !!model });
+  });
+  const p = fresh('pose', now);
+  if (p) (p.landmarks || []).forEach((lm, i) => poses.push({ pts: smooth('pose'+i, lm, now) }));
+  pruneFilters(now);
+  scene = { faces, hands, poses };
+}
+function draw(now){
+  buildScene(now);
+  const ai = $('tAi').checked, B = $('tBoxes').checked, P = $('tPoints').checked, Lb = $('tLabels').checked, s = scale();
+  if (ai) gridBg(); else ctx.clearRect(0, 0, Wd(), Hd());
+  scene.poses.forEach(o => {
+    if (P){ lines(o.pts, POSE_LINKS, COLORS.body, 4*s); ctx.fillStyle = '#E9FFF1'; o.pts.slice(11).forEach(q => { ctx.beginPath(); ctx.arc(X(q), Y(q), 4*s, 0, 6.2832); ctx.fill(); }); }
+    if (Lb && o.pts[0]) tag(X(o.pts[0]) - 60*s, Y(o.pts[0]) - 40*s, 'Cuerpo', '33 pts', COLORS.body);
+  });
+  scene.faces.forEach((o, i) => {
+    const b = boxOf(o.pts);
+    if (o.kind === 'mesh' && P){ for (const k of FACE_KEYS) lines(o.pts, lib.FaceLandmarker[k], 'rgba(0,174,239,.85)', 1.6*s); ctx.fillStyle = 'rgba(160,226,255,.85)'; for (let j = 0; j < o.pts.length; j += 4){ ctx.beginPath(); ctx.arc(X(o.pts[j]), Y(o.pts[j]), 1.2*s, 0, 6.2832); ctx.fill(); } }
+    if (o.kind === 'fast' && P){ ctx.fillStyle = COLORS.face; o.kp.forEach(k => { ctx.beginPath(); ctx.arc(X(k), Y(k), 4*s, 0, 6.2832); ctx.fill(); }); }
+    if (B) frame(b, COLORS.face);
+    if (Lb) tag(b.x, b.y, `Rostro ${i+1}`, o.score != null ? Math.round(o.score*100) + '%' : '478 pts', COLORS.face);
+  });
+  scene.hands.forEach(o => {
+    const b = boxOf(o.pts);
+    if (P){
+      lines(o.pts, HAND_LINKS, COLORS.hand, 3.2*s);
+      o.pts.forEach((q, j) => { const tip = [4,8,12,16,20].indexOf(j); ctx.beginPath(); ctx.arc(X(q), Y(q), (tip >= 0 ? 6.5 : 3.5)*s, 0, 6.2832); ctx.fillStyle = tip >= 0 && o.up[tip] ? '#FFFFFF' : '#FFD9BF'; ctx.fill(); if (tip >= 0 && o.up[tip]){ ctx.lineWidth = 2.5*s*LW; ctx.strokeStyle = COLORS.hand; ctx.stroke(); } });
+    }
+    if (B) frame(b, COLORS.hand);
+    if (Lb) tag(b.x, b.y, o.label, o.score != null ? Math.round(o.score*100) + '%' : `${o.n}/5`, COLORS.hand);
+  });
+}
+
+/* ================= Interpretación geométrica ================= */
+function ang(a, b, c){
+  const ux=(a.x-b.x)*Wd(), uy=(a.y-b.y)*Hd(), vx=(c.x-b.x)*Wd(), vy=(c.y-b.y)*Hd();
+  return Math.acos(Math.max(-1, Math.min(1, (ux*vx+uy*vy)/(Math.hypot(ux,uy)*Math.hypot(vx,vy)+1e-9)))) * 57.2958;
+}
+function dist(a, b){ return Math.hypot((a.x-b.x)*Wd(), (a.y-b.y)*Hd()); }
+function fingersUp(lm){
+  if (!lm || lm.length < 21) return [false,false,false,false,false];
+  const thumb = ang(lm[2], lm[3], lm[4]) > 145 && dist(lm[4], lm[17]) > dist(lm[3], lm[17]) * 1.05 && dist(lm[4], lm[5]) > dist(lm[3], lm[5]) * .9;
+  return [thumb, ...[[5,6,8],[9,10,12],[13,14,16],[17,18,20]].map(([m,p,t]) => ang(lm[m], lm[p], lm[t]) > 150 && dist(lm[t], lm[0]) > dist(lm[p], lm[0]) * 1.1)];
+}
+
+/* ================= Panel ================= */
+let lastList = '', lastCosts = '', lastExpr = '';
+function renderPanel(force){
+  const now = performance.now();
+  if (!force && now - lastPanel < 160) return; lastPanel = now;
+  const { faces, hands, poses } = running ? scene : { faces: [], hands: [], poses: [] };
+  $('mFaces').textContent = faces.length; $('mHands').textContent = hands.length; $('mPose').textContent = poses.length;
+  $('mFingers').textContent = hands.reduce((s, h) => s + h.n, 0);
+  $('hudFps').textContent = running && ratePS ? `${ratePS.toFixed(1)} análisis/s` : '— análisis/s';
+
+  const items = [];
+  faces.forEach((f, i) => items.push(`<div class="item" style="--c:var(--face)"><div>Rostro ${i+1}<em>${f.kind === 'mesh' ? '478 puntos · identidad no evaluada' : 'detección rápida · identidad no evaluada'}</em></div><span class="pill">${f.score != null ? Math.round(f.score*100)+' %' : 'malla'}</span></div>`));
+  hands.forEach(h => items.push(`<div class="item" style="--c:var(--hand)"><div>Mano ${esc(h.side)} · ${esc(h.label)}<em>${h.n} de 5 dedos arriba</em></div><span class="pill">${h.score != null ? Math.round(h.score*100)+' %' : 'geometría'}</span></div>`));
+  poses.forEach((p, i) => items.push(`<div class="item" style="--c:var(--body)"><div>Cuerpo ${i+1}<em>33 puntos de postura</em></div><span class="pill">visible</span></div>`));
+  const list = items.join('') || `<div class="empty">${running ? 'Nada en el encuadre. Acércate o mejora la luz.' : 'Sin detecciones todavía.'}</div>`;
+  if (list !== lastList){ $('list').innerHTML = list; lastList = list; }
+
+  const best = hands.slice().sort((a, b) => (b.score ?? 0) - (a.score ?? 0))[0];
+  const fig = $('handFig').children;
+  if (best){
+    $('gName').textContent = best.label;
+    $('gSrc').textContent = `Mano ${best.side} · ${best.model ? 'clasificada por la red neuronal' : 'estimada por geometría'}`;
+    $('gConf').textContent = best.score != null ? Math.round(best.score*100) + '%' : '—';
+    $('gBar').style.width = best.score != null ? Math.round(best.score*100) + '%' : '0%';
+    [...fig].forEach((el, k) => el.classList.toggle('on', best.up[k]));
+    $('pName').textContent = best.label; $('pSub').textContent = `mano ${best.side} · ${best.n}/5 dedos`;
+  } else {
+    $('gName').textContent = running ? 'Sin manos visibles' : 'Esperando señal';
+    $('gSrc').textContent = 'Muestra una mano a la cámara.'; $('gConf').textContent = '—'; $('gBar').style.width = '0%';
+    [...fig].forEach(el => el.classList.remove('on'));
+    $('pName').textContent = faces.length ? `${faces.length} rostro${faces.length>1?'s':''}` : 'Muestra tu mano'; $('pSub').textContent = '';
+  }
+
+  const mesh = $('faceMode').value === 'mesh';
+  $('exprCard').classList.toggle('hidden', !mesh);
+  if (mesh){
+    const m = faces[0]?.blend || {};
+    const html = EXPR.map(([n, fn]) => { const v = Math.max(0, Math.min(1, fn(m))); return `<div class="meter" style="--c:var(--face)"><span>${n}</span><div class="track"><i style="width:${Math.round(v*100)}%"></i></div><output>${Math.round(v*100)}%</output></div>`; }).join('');
+    if (html !== lastExpr){ $('expr').innerHTML = html; lastExpr = html; }
+  }
+
+  const w = want(), maxF = PRESETS[$('quality').value].fps;
+  $('pfVal').textContent = running && ratePS ? ratePS.toFixed(1) : '—';
+  $('pfBar').style.width = running && ratePS ? Math.min(100, ratePS / maxF * 100) + '%' : '0%';
+  const rows = [['face','Rostro','var(--face)'],['hands','Manos','var(--hand)'],['pose','Cuerpo','var(--body)']].filter(([k]) => w[k])
+    .map(([k, n, c]) => `<div class="meter" style="--c:${c}"><span>${n}</span><div class="track"><i style="width:${Math.min(100, (cost[k]||0)/60*100)}%"></i></div><output>${cost[k] ? Math.round(cost[k]) + ' ms' : '—'}</output></div>`).join('');
+  if (rows !== lastCosts){ $('costs').innerHTML = rows; lastCosts = rows; }
+  $('perfNote').textContent = `Motor: ${engineUsed} · Frecuencia objetivo: ${running ? targetFps : '—'}/s (máx. ${maxF})`;
+}
+
+/* ================= Presentación y QR ================= */
+function togglePresent(on = !present){
+  present = on; document.body.classList.toggle('present', on);
+  if (on && document.fullscreenEnabled && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+  if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  if (running) draw(performance.now());
+}
+let qrLoaded = null;
+function loadQR(){
+  if (window.qrcode) return Promise.resolve();
+  return qrLoaded ||= new Promise((ok, fail) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js'; s.onload = ok; s.onerror = () => { qrLoaded = null; fail(new Error('No se pudo cargar el generador de QR')); }; document.head.appendChild(s); });
+}
+async function showQR(){
+  const url = location.href.split('#')[0];
+  $('qrUrl').textContent = url; $('qrModal').classList.remove('hidden');
+  if (!/^https?:/.test(location.protocol)){ $('qrBox').textContent = 'Publica la página con HTTPS para generar el código.'; return; }
+  try { await loadQR(); const q = qrcode(0, 'M'); q.addData(url); q.make(); $('qrBox').innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }); }
+  catch (e){ $('qrBox').textContent = errText(e); }
+}
+
+/* ================= Eventos ================= */
+$('startBtn').addEventListener('click', start);
+$('stopBtn').addEventListener('click', () => stop());
+$('flipBtn').addEventListener('click', async () => {
+  facing = facing === 'user' ? 'environment' : 'user'; log('Cámara: ' + facing);
+  if (running){ stop(false); await start(); } else notice(`Se usará la cámara ${facing === 'user' ? 'frontal' : 'trasera'}.`);
+});
+$('presentBtn').addEventListener('click', () => togglePresent(true));
+$('exitPresent').addEventListener('click', () => togglePresent(false));
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && present) togglePresent(false); });
+$('quality').addEventListener('change', async () => { targetFps = PRESETS[$('quality').value].fps; if (running){ stop(false); await start(); } });
+$('engine').addEventListener('change', () => {
+  for (const k in models){ try { models[k]?.close(); } catch {} models[k] = null; }
+  engineUsed = '—'; triedCPU = false; out.face = out.hands = out.pose = null;
+  if (running) ensureModels(); else notice('El motor se aplicará al iniciar la cámara.');
+});
+for (const id of ['faceMode','poseMode']) $(id).addEventListener('change', () => { filters.clear(); if (running) ensureModels(); renderPanel(true); });
+$('handMode').addEventListener('change', async () => {
+  const n = Number($('handMode').value);
+  if (n && models.gesture){ try { await models.gesture.setOptions({ numHands: n }); } catch (e){ log('numHands: ' + errText(e)); } }
+  if (running) ensureModels(); renderPanel(true);
+});
+$('tAi').addEventListener('change', e => $('stage').classList.toggle('aiview', e.target.checked));
+for (const id of ['tBoxes','tPoints','tLabels']) $(id).addEventListener('change', () => { if (running) draw(performance.now()); });
+$('qrBtn').addEventListener('click', showQR);
+$('qrClose').addEventListener('click', () => $('qrModal').classList.add('hidden'));
+$('qrModal').addEventListener('click', e => { if (e.target === $('qrModal')) $('qrModal').classList.add('hidden'); });
+$('qrCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('qrUrl').textContent); $('qrCopy').textContent = 'Copiado ✓'; } catch { $('qrCopy').textContent = 'Copia el texto'; } setTimeout(() => $('qrCopy').textContent = 'Copiar enlace', 1800); });
+$('copyLog').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('log').textContent); $('copyLog').textContent = 'Copiado ✓'; } catch { $('copyLog').textContent = 'Selecciona y copia'; } setTimeout(() => $('copyLog').textContent = 'Copiar diagnóstico', 1800); });
+window.addEventListener('keydown', e => {
+  if (e.target.closest('input,select,textarea,button,summary')) return;
+  if (e.code === 'Space'){ e.preventDefault(); running ? stop() : start(); }
+  else if (e.key === 'v' || e.key === 'V'){ $('tAi').click(); }
+  else if (e.key === 'p' || e.key === 'P'){ togglePresent(); }
+  else if (e.key === 'Escape'){ if (present) togglePresent(false); $('qrModal').classList.add('hidden'); }
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden && running){ stop(false); notice('La cámara se detuvo al salir de la página. Pulsa «Iniciar cámara» para continuar.'); } });
+window.addEventListener('pagehide', () => { if (running) stop(false); });
+
+/* ================= Arranque ================= */
+log(`KDS Vision Lab 4.0 · ${location.protocol}//${location.host || '(local)'} · seguro=${window.isSecureContext} · móvil=${IS_MOBILE} · iOS=${IS_IOS} · rVFC=${hasRVFC}`);
+const prob = envProblem(); if (prob) notice(prob, true);
+if (!IS_MOBILE) $('flipBtn').classList.add('hidden');
+setButtons(); renderPanel(true);
+</script>
+</body>
+</html>
